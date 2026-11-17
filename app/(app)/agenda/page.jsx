@@ -5,7 +5,8 @@ import { hoje, mesAtual, addMes, addDias, nomeMes, ymValido, data, dataExtenso, 
 import Modal from '@/components/Modal';
 import ConfirmButton from '@/components/ConfirmButton';
 import EventoCampos, { TIPOS_EVENTO } from '@/components/EventoCampos';
-import { salvarEvento, excluirEvento } from './actions';
+import { salvarEvento, excluirEvento, alternarConcluidoEvento } from './actions';
+import ActionButton from '@/components/ActionButton';
 
 export const metadata = { title: 'Agenda' };
 
@@ -89,7 +90,7 @@ export default async function AgendaPage({ searchParams }) {
       // Clicar no compromisso abre a edição (com Excluir) direto do calendário
       async function del() { 'use server'; await excluirEvento(it.id); }
       return (
-        <Modal titulo="Editar compromisso" classe="ev ev-btn" estilo={{ '--c': it.cor || '#5E564F' }} dica={`${it.titulo}${it.projeto ? ' · ' + it.projeto : ''} — clique para editar`}
+        <Modal titulo="Editar compromisso" classe={'ev ev-btn' + (it.concluido ? ' feito' : '')} estilo={{ '--c': it.cor || '#5E564F' }} dica={`${it.titulo}${it.projeto ? ' · ' + it.projeto : ''} — clique para editar`}
           botao={<>{faixa(it) ? faixa(it) + ' ' : ''}{it.titulo}</>} action={salvarEvento} extraFoot={<ConfirmButton action={del} />}>
           <EventoCampos e={{ ...it, tipo: it.tipoEvento || it.tipo }} projetos={projetos} />
         </Modal>
@@ -162,7 +163,7 @@ export default async function AgendaPage({ searchParams }) {
         <span><span className="dot" style={{ background: 'var(--surface)', border: '2px solid var(--taupe)' }} /> Contorno: início da etapa</span>
         <span><span className="dot" style={{ background: 'var(--taupe)' }} /> Preenchido: prazo final</span>
         <span><span className="dot" style={{ background: 'var(--bad)' }} /> Barra vermelha: etapa atrasada</span>
-        <span>Riscado: etapa concluída</span>
+        <span>Riscado: etapa concluída ou compromisso feito</span>
       </div>
 
       <section className="card pad" style={{ marginBottom: 20 }}>
@@ -177,7 +178,7 @@ export default async function AgendaPage({ searchParams }) {
             {eventosPeriodo.map((it) => {
               async function del() { 'use server'; await excluirEvento(it.id); }
               return (
-                <div className="li" key={'lp' + it.id}>
+                <div className={'li' + (it.concluido ? ' ev-feito' : '')} key={'lp' + it.id}>
                   <div className="t" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
                     <span className="dot" style={{ background: it.cor || 'var(--side)' }} />
                     <div><strong>{data(it.data).slice(0, 5)}{faixa(it) ? ' · ' + faixa(it) : ''} · {it.titulo}</strong>
@@ -209,9 +210,11 @@ export default async function AgendaPage({ searchParams }) {
               {itensDia.map((it) => {
                 if (it.tipo === 'evento') {
                   async function del() { 'use server'; await excluirEvento(it.id); }
+                  async function feito() { 'use server'; await alternarConcluidoEvento(it.id); }
                   return (
-                    <div className="li" key={'e' + it.id}>
+                    <div className={'li' + (it.concluido ? ' ev-feito' : '')} key={'e' + it.id}>
                       <div className="t" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                        <ActionButton action={feito} classe={'chk' + (it.concluido ? ' on' : '')} title={it.concluido ? 'Feito — clique para desmarcar' : 'Marcar como feito'}>{it.concluido ? '✓' : ''}</ActionButton>
                         <span className="dot" style={{ background: it.cor || 'var(--side)' }} />
                         <div><strong>{faixa(it) ? faixa(it) + ' · ' : ''}{it.titulo}</strong>
                           <span className="small">{minutos(it) ? duracao(minutos(it)) + ' · ' : ''}{TIPOS_EVENTO[it.tipoEvento || it.tipo] || 'Compromisso'}{it.projeto ? ' · ' + it.projeto : ''}{it.local ? ' · ' + it.local : ''}</span>

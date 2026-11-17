@@ -33,3 +33,12 @@ export async function excluirEvento(id) {
   revalidatePath('/agenda');
   if (r?.projeto_id) revalidatePath(`/projetos/${r.projeto_id}`);
 }
+
+/** Marca ou desmarca o compromisso como feito (aparece riscado no calendário). */
+export async function alternarConcluidoEvento(id) {
+  await exigir('agenda');
+  const r = await one('UPDATE eventos SET concluido = NOT concluido WHERE id = $1 RETURNING projeto_id', [id]);
+  revalidatePath('/agenda');
+  revalidatePath('/dashboard');
+  if (r?.projeto_id) revalidatePath(`/projetos/${r.projeto_id}`);
+}

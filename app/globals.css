@@ -479,3 +479,10 @@ button.ev-btn:hover { filter: brightness(1.12); }
 .ocultar-valores .pf-saldo-inp { filter: blur(7px); user-select: none; transition: filter .15s; }
 @media print { .ocultar-valores .vlr, .ocultar-valores input { filter: none !important; } }
 .ocultar-valores .pf-tbl input[type=number]:focus, .ocultar-valores .pf-saldo-inp:focus { filter: none; }
+
+/* Compromisso feito: check na lista do dia e riscado no calendário */
+.chk { width: 22px; height: 22px; flex: 0 0 22px; border-radius: 6px; border: 1.5px solid var(--line-2); background: var(--surface); color: #fff; font-size: 14px; line-height: 1; display: inline-grid; place-items: center; cursor: pointer; padding: 0; }
+.chk:hover { border-color: var(--ok); }
+.chk.on { background: var(--ok); border-color: var(--ok); }
+.li.ev-feito strong { text-decoration: line-through; color: var(--muted); }
+.ev.feito { text-decoration: line-through; opacity: .6; }
