@@ -1,20 +1,24 @@
 import { q } from '@/lib/db';
 import { mesAtual, ymValido } from '@/lib/format';
-import { resumoDosMeses, saldoQueChega } from '@/lib/pessoal-dados';
+import { resumoDosMeses, saldoQueChega, aplicarFixos } from '@/lib/pessoal-dados';
+import FixosEditor from './FixosEditor';
 import MonthNav from '@/components/MonthNav';
 import PessoalMes from './PessoalMes';
 import ImportarPlanilha from './ImportarPlanilha';
-import { salvarMesPessoal, comecarMesPessoal, importarPlanilhaPessoal } from './actions';
+import { salvarMesPessoal, comecarMesPessoal, importarPlanilhaPessoal, salvarFixos } from './actions';
 
 export const metadata = { title: 'Financeiro Pessoal' };
 
 export default async function PessoalPage({ searchParams }) {
   const sp = await searchParams;
   const m = ymValido(sp?.m) ? sp.m : mesAtual();
-  const [dados, linhas, cfg] = await Promise.all([
+  // Assinaturas e outros lançamentos fixos entram sozinhos no mês
+  await aplicarFixos(m);
+  const [dados, linhas, cfg, fixos] = await Promise.all([
     resumoDosMeses(),
-    q('SELECT id, tipo, descricao, valor, feito, parcela, data, obs, pago_em FROM pf_lancamentos WHERE mes = $1 ORDER BY ordem, id', [m]),
+    q('SELECT id, tipo, descricao, valor, feito, parcela, data, obs, pago_em, fixo_id FROM pf_lancamentos WHERE mes = $1 ORDER BY ordem, id', [m]),
     q('SELECT saldo_inicial FROM pf_meses WHERE mes = $1', [m]),
+    q('SELECT id, tipo, descricao, valor, desde, ate FROM pf_fixos WHERE ativo ORDER BY tipo, ordem, id'),
   ]);
   const vazioGeral = !dados.meses.length;
   const anteriores = dados.meses.filter((x) => x < m && dados.resumo[x].temLinhas);
@@ -38,11 +42,12 @@ export default async function PessoalPage({ searchParams }) {
         inicial={linhas.map(({ id, ...l }) => ({ ...l, valor: Number(l.valor) }))}
         saldoAuto={saldoQueChega(dados, m)}
         saldoManualInicial={manual == null ? '' : String(manual)}
-        podeComecar={!linhas.length && anteriores.length > 0}
+        podeComecar={!linhas.some((l) => !l.fixo_id) && anteriores.length > 0}
         mesAnterior={anteriores[anteriores.length - 1] || null}
         salvar={salvarMesPessoal}
         comecar={comecarMesPessoal}
       />
+      <FixosEditor inicial={fixos.map((f) => ({ ...f, valor: Number(f.valor) }))} salvar={salvarFixos} mes={m} />
     </>
   );
 }

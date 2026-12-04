@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { q } from '@/lib/db';
 import { exigir } from '@/lib/auth';
+import { mesAtual } from '@/lib/format';
 import { TIPOS, linhasDoProximoMes, interpretarPlanilha } from '@/lib/pessoal';
 import { lerXlsx, dataExcel } from '@/lib/xlsx-lite';
 
@@ -16,11 +17,12 @@ async function gravarLinhas(mes, linhas) {
   const vals = [];
   const ph = validas.map((l, i) => {
     vals.push(mes, l.tipo, String(l.descricao || '').trim().slice(0, 200), Math.round((Number(String(l.valor).replace(',', '.')) || 0) * 100) / 100,
-      !!l.feito, String(l.parcela || '').trim() || null, dataOk(l.data), String(l.obs || '').trim() || null, i, l.feito ? dataOk(l.pago_em) : null);
-    const b = i * 10;
-    return `(${Array.from({ length: 10 }, (_, k) => `$${b + k + 1}`).join(',')})`;
+      !!l.feito, String(l.parcela || '').trim() || null, dataOk(l.data), String(l.obs || '').trim() || null, i, l.feito ? dataOk(l.pago_em) : null,
+      Number(l.fixo_id) || null);
+    const b = i * 11;
+    return `(${Array.from({ length: 11 }, (_, k) => `$${b + k + 1}`).join(',')})`;
   });
-  await q(`INSERT INTO pf_lancamentos (mes, tipo, descricao, valor, feito, parcela, data, obs, ordem, pago_em) VALUES ${ph.join(',')}`, vals);
+  await q(`INSERT INTO pf_lancamentos (mes, tipo, descricao, valor, feito, parcela, data, obs, ordem, pago_em, fixo_id) VALUES ${ph.join(',')}`, vals);
 }
 
 async function gravarSaldo(mes, saldo) {
@@ -43,12 +45,15 @@ export async function salvarMesPessoal(mes, dados) {
 export async function comecarMesPessoal(mes) {
   await exigir('pessoal');
   if (!mesOk(mes)) return { erro: 'Mês inválido.' };
-  const ja = await q('SELECT 1 FROM pf_lancamentos WHERE mes = $1 LIMIT 1', [mes]);
+  // Os fixos (que entram sozinhos) não contam: o mês ainda pode ser começado
+  const ja = await q('SELECT 1 FROM pf_lancamentos WHERE mes = $1 AND fixo_id IS NULL LIMIT 1', [mes]);
   if (ja.length) return { erro: 'Este mês já tem lançamentos.' };
+  const fixosDoMes = await q('SELECT * FROM pf_lancamentos WHERE mes = $1 AND fixo_id IS NOT NULL ORDER BY ordem, id', [mes]);
   const ant = await q('SELECT max(mes) AS m FROM pf_lancamentos WHERE mes < $1', [mes]);
   if (!ant[0]?.m) return { erro: 'Nenhum mês anterior preenchido.' };
   const linhas = await q('SELECT * FROM pf_lancamentos WHERE mes = $1 ORDER BY ordem, id', [ant[0].m]);
-  await gravarLinhas(mes, linhasDoProximoMes(linhas));
+  // Do mês anterior não vêm os fixos (eles já estão neste mês)
+  await gravarLinhas(mes, [...linhasDoProximoMes(linhas.filter((l) => !l.fixo_id)), ...fixosDoMes]);
   revalidatePath('/pessoal');
   return { ok: true, de: ant[0].m };
 }
@@ -73,3 +78,30 @@ export async function importarPlanilhaPessoal(fd) {
   revalidatePath('/pessoal');
   return { ok: true, meses: meses.map((m) => m.mes), linhas: meses.reduce((s, m) => s + m.linhas.length, 0) };
 }
+
+/** Salva a lista de lançamentos fixos. Mudar o valor atualiza os meses de agora em diante que ainda não foram pagos. */
+export async function salvarFixos(lista) {
+  await exigir('pessoal');
+  const atual = mesAtual();
+  const ids = [];
+  for (const [i, f] of (Array.isArray(lista) ? lista : []).entries()) {
+    const descricao = String(f.descricao || '').trim().slice(0, 200);
+    if (!descricao || !TIPOS_OK.has(f.tipo) || !mesOk(f.desde)) continue;
+    const valor = Math.round((Number(String(f.valor ?? '').replace(',', '.')) || 0) * 100) / 100;
+    const ate = mesOk(f.ate) ? f.ate : null;
+    if (f.id) {
+      await q('UPDATE pf_fixos SET tipo=$2, descricao=$3, valor=$4, desde=$5, ate=$6, ativo=$7, ordem=$8 WHERE id=$1', [f.id, f.tipo, descricao, valor, f.desde, ate, f.ativo !== false, i]);
+      await q('UPDATE pf_lancamentos SET descricao=$2, valor=$3 WHERE fixo_id=$1 AND mes >= $4 AND NOT feito', [f.id, descricao, valor, atual]);
+      ids.push(Number(f.id));
+    } else {
+      const r = await q('INSERT INTO pf_fixos (tipo, descricao, valor, desde, ate, ativo, ordem) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [f.tipo, descricao, valor, f.desde, ate, f.ativo !== false, i]);
+      ids.push(r[0].id);
+    }
+  }
+  // Fixos removidos da lista: param de entrar nos próximos meses (o que já foi lançado fica)
+  const todos = await q('SELECT id FROM pf_fixos');
+  for (const t of todos) if (!ids.includes(t.id)) await q('UPDATE pf_fixos SET ativo = false WHERE id = $1', [t.id]);
+  revalidatePath('/pessoal');
+  return { ok: true };
+}
+
