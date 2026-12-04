@@ -5,7 +5,7 @@ import FixosEditor from './FixosEditor';
 import MonthNav from '@/components/MonthNav';
 import PessoalMes from './PessoalMes';
 import ImportarPlanilha from './ImportarPlanilha';
-import { salvarMesPessoal, comecarMesPessoal, importarPlanilhaPessoal, salvarFixos } from './actions';
+import { salvarMesPessoal, comecarMesPessoal, importarPlanilhaPessoal, salvarFixos, reporFixosNoMes } from './actions';
 
 export const metadata = { title: 'Financeiro Pessoal' };
 
@@ -47,7 +47,7 @@ export default async function PessoalPage({ searchParams }) {
         salvar={salvarMesPessoal}
         comecar={comecarMesPessoal}
       />
-      <FixosEditor inicial={fixos.map((f) => ({ ...f, valor: Number(f.valor) }))} salvar={salvarFixos} mes={m} />
+      <FixosEditor inicial={fixos.map((f) => ({ ...f, valor: Number(f.valor) }))} salvar={salvarFixos} mes={m} repor={reporFixosNoMes} faltando={fixos.filter((f) => f.desde <= m && (!f.ate || f.ate >= m) && !linhas.some((l) => l.fixo_id === f.id)).length} />
     </>
   );
 }

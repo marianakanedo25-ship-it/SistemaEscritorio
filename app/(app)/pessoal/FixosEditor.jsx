@@ -6,7 +6,7 @@ const TIPOS_FIXO = { cartao: 'Cartão XP', conta: 'Contas', entrada: 'Entradas',
 let seq = 0;
 
 /** Lista dos lançamentos fixos: entram sozinhos em todo mês a partir do mês de início. */
-export default function FixosEditor({ inicial, salvar, mes }) {
+export default function FixosEditor({ inicial, salvar, mes, repor, faltando = 0 }) {
   const [lista, setLista] = useState(() => inicial.map((f) => ({ ...f, key: 'f' + f.id, ate: f.ate || '' })));
   const [aberto, setAberto] = useState(false);
   const [msg, setMsg] = useState('');
@@ -31,7 +31,15 @@ export default function FixosEditor({ inicial, salvar, mes }) {
           <h2>Lançamentos fixos todo mês</h2>
           <span className="small">Assinaturas e contas que se repetem: entram sozinhas em cada mês a partir do início. {lista.length} fixo{lista.length === 1 ? '' : 's'} · {brl(total)} por mês</span>
         </div>
-        <button type="button" className="btn sm" onClick={() => setAberto((a) => !a)}>{aberto ? 'Fechar' : 'Ver e editar'}</button>
+        <div className="actions">
+          {faltando > 0 && (
+            <button type="button" className="btn sm" disabled={pending} title="Coloca de novo neste mês os fixos que foram apagados"
+              onClick={() => start(async () => { await repor(mes); window.location.reload(); })}>
+              Colocar de novo neste mês ({faltando})
+            </button>
+          )}
+          <button type="button" className="btn sm" onClick={() => setAberto((a) => !a)}>{aberto ? 'Fechar' : 'Ver e editar'}</button>
+        </div>
       </div>
       {aberto && (
         <>

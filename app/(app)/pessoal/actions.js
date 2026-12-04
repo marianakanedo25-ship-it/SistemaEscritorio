@@ -105,3 +105,13 @@ export async function salvarFixos(lista) {
   return { ok: true };
 }
 
+
+/** Coloca de novo no mês os fixos que foram apagados dele. */
+export async function reporFixosNoMes(mes) {
+  await exigir('pessoal');
+  if (!mesOk(mes)) return { erro: 'Mês inválido.' };
+  await q(`DELETE FROM pf_fixos_aplicados a WHERE a.mes = $1
+    AND NOT EXISTS (SELECT 1 FROM pf_lancamentos l WHERE l.fixo_id = a.fixo_id AND l.mes = a.mes)`, [mes]);
+  revalidatePath('/pessoal');
+  return { ok: true };
+}
