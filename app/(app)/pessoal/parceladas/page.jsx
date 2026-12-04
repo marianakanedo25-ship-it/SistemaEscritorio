@@ -9,7 +9,7 @@ export const metadata = { title: 'Compras parceladas' };
 
 const FORMAS = {
   cartao: { titulo: 'No cartão de crédito', bloco: 'Cartão XP', novo: '+ Compra no cartão', mes: '1ª parcela cai na fatura de', proximo: 1 },
-  conta: { titulo: 'Na notinha (sem cartão)', bloco: 'Contas', novo: '+ Compra na notinha', mes: '1ª parcela vence em', proximo: 0 },
+  conta: { titulo: 'Na notinha (sem cartão)', bloco: 'Contas', novo: '+ Compra na notinha', mes: '1ª parcela vence em', proximo: 1 },
 };
 
 function Campos({ p = {}, tipo }) {
