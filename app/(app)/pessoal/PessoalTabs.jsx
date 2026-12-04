@@ -10,6 +10,7 @@ export default function PessoalTabs() {
     <nav className="tabs no-print">
       <Link href={`/pessoal${q}`} className={path === '/pessoal' ? 'on' : ''}>Mês a mês</Link>
       <Link href={`/pessoal/ano${q}`} className={path === '/pessoal/ano' ? 'on' : ''}>Visão do ano</Link>
+      <Link href={`/pessoal/parceladas${q}`} className={path === '/pessoal/parceladas' ? 'on' : ''}>Compras parceladas</Link>
     </nav>
   );
 }

@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { q } from '@/lib/db';
 import { exigir } from '@/lib/auth';
-import { mesAtual } from '@/lib/format';
+import { mesAtual, addMes } from '@/lib/format';
 import { TIPOS, linhasDoProximoMes, interpretarPlanilha } from '@/lib/pessoal';
 import { lerXlsx, dataExcel } from '@/lib/xlsx-lite';
 
@@ -18,11 +18,11 @@ async function gravarLinhas(mes, linhas) {
   const ph = validas.map((l, i) => {
     vals.push(mes, l.tipo, String(l.descricao || '').trim().slice(0, 200), Math.round((Number(String(l.valor).replace(',', '.')) || 0) * 100) / 100,
       !!l.feito, String(l.parcela || '').trim() || null, dataOk(l.data), String(l.obs || '').trim() || null, i, l.feito ? dataOk(l.pago_em) : null,
-      Number(l.fixo_id) || null);
-    const b = i * 11;
-    return `(${Array.from({ length: 11 }, (_, k) => `$${b + k + 1}`).join(',')})`;
+      Number(l.fixo_id) || null, Number(l.parcelado_id) || null);
+    const b = i * 12;
+    return `(${Array.from({ length: 12 }, (_, k) => `$${b + k + 1}`).join(',')})`;
   });
-  await q(`INSERT INTO pf_lancamentos (mes, tipo, descricao, valor, feito, parcela, data, obs, ordem, pago_em, fixo_id) VALUES ${ph.join(',')}`, vals);
+  await q(`INSERT INTO pf_lancamentos (mes, tipo, descricao, valor, feito, parcela, data, obs, ordem, pago_em, fixo_id, parcelado_id) VALUES ${ph.join(',')}`, vals);
 }
 
 async function gravarSaldo(mes, saldo) {
@@ -46,14 +46,14 @@ export async function comecarMesPessoal(mes) {
   await exigir('pessoal');
   if (!mesOk(mes)) return { erro: 'Mês inválido.' };
   // Os fixos (que entram sozinhos) não contam: o mês ainda pode ser começado
-  const ja = await q('SELECT 1 FROM pf_lancamentos WHERE mes = $1 AND fixo_id IS NULL LIMIT 1', [mes]);
+  const ja = await q('SELECT 1 FROM pf_lancamentos WHERE mes = $1 AND fixo_id IS NULL AND parcelado_id IS NULL LIMIT 1', [mes]);
   if (ja.length) return { erro: 'Este mês já tem lançamentos.' };
-  const fixosDoMes = await q('SELECT * FROM pf_lancamentos WHERE mes = $1 AND fixo_id IS NOT NULL ORDER BY ordem, id', [mes]);
+  const fixosDoMes = await q('SELECT * FROM pf_lancamentos WHERE mes = $1 AND (fixo_id IS NOT NULL OR parcelado_id IS NOT NULL) ORDER BY ordem, id', [mes]);
   const ant = await q('SELECT max(mes) AS m FROM pf_lancamentos WHERE mes < $1', [mes]);
   if (!ant[0]?.m) return { erro: 'Nenhum mês anterior preenchido.' };
   const linhas = await q('SELECT * FROM pf_lancamentos WHERE mes = $1 ORDER BY ordem, id', [ant[0].m]);
   // Do mês anterior não vêm os fixos (eles já estão neste mês)
-  await gravarLinhas(mes, [...linhasDoProximoMes(linhas.filter((l) => !l.fixo_id)), ...fixosDoMes]);
+  await gravarLinhas(mes, [...linhasDoProximoMes(linhas.filter((l) => !l.fixo_id && !l.parcelado_id)), ...fixosDoMes]);
   revalidatePath('/pessoal');
   return { ok: true, de: ant[0].m };
 }
@@ -114,4 +114,59 @@ export async function reporFixosNoMes(mes) {
     AND NOT EXISTS (SELECT 1 FROM pf_lancamentos l WHERE l.fixo_id = a.fixo_id AND l.mes = a.mes)`, [mes]);
   revalidatePath('/pessoal');
   return { ok: true };
+}
+
+/** Valor de cada parcela: divisão em centavos, a diferença do arredondamento vai na última. */
+function valoresParcelas(total, n) {
+  const c = Math.round(total * 100);
+  const base = Math.floor(c / n);
+  return Array.from({ length: n }, (_, i) => (i === n - 1 ? c - base * (n - 1) : base) / 100);
+}
+
+/** Lança as parcelas que ainda não foram pagas (as pagas ficam como estão). */
+async function lancarParcelas(p) {
+  const pagas = await q('SELECT parcela FROM pf_lancamentos WHERE parcelado_id = $1 AND feito', [p.id]);
+  const jaPagas = new Set(pagas.map((x) => x.parcela));
+  await q('DELETE FROM pf_lancamentos WHERE parcelado_id = $1 AND NOT feito', [p.id]);
+  const valores = valoresParcelas(Number(p.valor_total), Number(p.parcelas));
+  for (let i = 0; i < p.parcelas; i++) {
+    const parcela = `${i + 1}/${p.parcelas}`;
+    if (jaPagas.has(parcela)) continue;
+    await q(`INSERT INTO pf_lancamentos (mes, tipo, descricao, valor, feito, parcela, ordem, parcelado_id, data)
+      VALUES ($1, 'cartao', $2, $3, false, $4, 800, $5, $6)`, [addMes(p.primeiro_mes, i), p.descricao, valores[i], parcela, p.id, p.data_compra || null]);
+  }
+}
+
+export async function salvarParcelada(fd) {
+  await exigir('pessoal');
+  const id = Number(fd.get('id')) || null;
+  const descricao = String(fd.get('descricao') || '').trim().slice(0, 200);
+  const parcelas = Math.round(Number(fd.get('parcelas')) || 0);
+  let total = Number(String(fd.get('valor_total') || '').replace(',', '.')) || 0;
+  const porParcela = Number(String(fd.get('valor_parcela') || '').replace(',', '.')) || 0;
+  if (!total && porParcela && parcelas) total = Math.round(porParcela * parcelas * 100) / 100;
+  const primeiro = String(fd.get('primeiro_mes') || '');
+  const dataCompra = dataOk(String(fd.get('data_compra') || ''));
+  if (!descricao) return { erro: 'Informe o que foi comprado.' };
+  if (!(parcelas >= 1 && parcelas <= 48)) return { erro: 'Número de parcelas entre 1 e 48.' };
+  if (!(total > 0)) return { erro: 'Informe o valor total ou o valor de cada parcela.' };
+  if (!mesOk(primeiro)) return { erro: 'Informe o mês da 1ª parcela.' };
+  let p;
+  if (id) p = (await q('UPDATE pf_parceladas SET descricao=$2, valor_total=$3, parcelas=$4, primeiro_mes=$5, data_compra=$6 WHERE id=$1 RETURNING *', [id, descricao, total, parcelas, primeiro, dataCompra]))[0];
+  else p = (await q('INSERT INTO pf_parceladas (descricao, valor_total, parcelas, primeiro_mes, data_compra) VALUES ($1,$2,$3,$4,$5) RETURNING *', [descricao, total, parcelas, primeiro, dataCompra]))[0];
+  if (!p) return { erro: 'Compra não encontrada.' };
+  await lancarParcelas(p);
+  revalidatePath('/pessoal');
+  revalidatePath('/pessoal/parceladas');
+  return { ok: true };
+}
+
+/** Exclui a compra e as parcelas ainda não pagas (as pagas continuam nos meses). */
+export async function excluirParcelada(id) {
+  await exigir('pessoal');
+  await q('DELETE FROM pf_lancamentos WHERE parcelado_id = $1 AND NOT feito', [id]);
+  await q('UPDATE pf_lancamentos SET parcelado_id = NULL WHERE parcelado_id = $1', [id]);
+  await q('DELETE FROM pf_parceladas WHERE id = $1', [id]);
+  revalidatePath('/pessoal');
+  revalidatePath('/pessoal/parceladas');
 }

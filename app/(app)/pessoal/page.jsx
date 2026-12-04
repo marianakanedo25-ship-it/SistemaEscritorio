@@ -16,7 +16,7 @@ export default async function PessoalPage({ searchParams }) {
   await aplicarFixos(m);
   const [dados, linhas, cfg, fixos] = await Promise.all([
     resumoDosMeses(),
-    q('SELECT id, tipo, descricao, valor, feito, parcela, data, obs, pago_em, fixo_id FROM pf_lancamentos WHERE mes = $1 ORDER BY ordem, id', [m]),
+    q('SELECT id, tipo, descricao, valor, feito, parcela, data, obs, pago_em, fixo_id, parcelado_id FROM pf_lancamentos WHERE mes = $1 ORDER BY ordem, id', [m]),
     q('SELECT saldo_inicial FROM pf_meses WHERE mes = $1', [m]),
     q('SELECT id, tipo, descricao, valor, desde, ate FROM pf_fixos WHERE ativo ORDER BY tipo, ordem, id'),
   ]);
@@ -42,7 +42,7 @@ export default async function PessoalPage({ searchParams }) {
         inicial={linhas.map(({ id, ...l }) => ({ ...l, valor: Number(l.valor) }))}
         saldoAuto={saldoQueChega(dados, m)}
         saldoManualInicial={manual == null ? '' : String(manual)}
-        podeComecar={!linhas.some((l) => !l.fixo_id) && anteriores.length > 0}
+        podeComecar={!linhas.some((l) => !l.fixo_id && !l.parcelado_id) && anteriores.length > 0}
         mesAnterior={anteriores[anteriores.length - 1] || null}
         salvar={salvarMesPessoal}
         comecar={comecarMesPessoal}
