@@ -132,8 +132,16 @@ async function lancarParcelas(p) {
   for (let i = 0; i < p.parcelas; i++) {
     const parcela = `${i + 1}/${p.parcelas}`;
     if (jaPagas.has(parcela)) continue;
+    const mes = addMes(p.primeiro_mes, i);
+    // Notinha: vencimento no dia escolhido de cada mês (ajustado ao fim do mês). Cartão: vence com a fatura.
+    let venc = null;
+    if (p.tipo === 'conta' && p.dia_venc) {
+      const [y, m] = mes.split('-').map(Number);
+      const ult = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      venc = `${mes}-${String(Math.min(p.dia_venc, ult)).padStart(2, '0')}`;
+    }
     await q(`INSERT INTO pf_lancamentos (mes, tipo, descricao, valor, feito, parcela, ordem, parcelado_id, data)
-      VALUES ($1, 'cartao', $2, $3, false, $4, 800, $5, $6)`, [addMes(p.primeiro_mes, i), p.descricao, valores[i], parcela, p.id, p.data_compra || null]);
+      VALUES ($1, $2, $3, $4, false, $5, 800, $6, $7)`, [mes, p.tipo === 'conta' ? 'conta' : 'cartao', p.descricao, valores[i], parcela, p.id, venc]);
   }
 }
 
@@ -147,13 +155,15 @@ export async function salvarParcelada(fd) {
   if (!total && porParcela && parcelas) total = Math.round(porParcela * parcelas * 100) / 100;
   const primeiro = String(fd.get('primeiro_mes') || '');
   const dataCompra = dataOk(String(fd.get('data_compra') || ''));
+  const tipo = fd.get('tipo') === 'conta' ? 'conta' : 'cartao';
+  const diaVenc = Math.min(31, Math.max(1, Number(fd.get('dia_venc')) || 0)) || null;
   if (!descricao) return { erro: 'Informe o que foi comprado.' };
   if (!(parcelas >= 1 && parcelas <= 48)) return { erro: 'Número de parcelas entre 1 e 48.' };
   if (!(total > 0)) return { erro: 'Informe o valor total ou o valor de cada parcela.' };
   if (!mesOk(primeiro)) return { erro: 'Informe o mês da 1ª parcela.' };
   let p;
-  if (id) p = (await q('UPDATE pf_parceladas SET descricao=$2, valor_total=$3, parcelas=$4, primeiro_mes=$5, data_compra=$6 WHERE id=$1 RETURNING *', [id, descricao, total, parcelas, primeiro, dataCompra]))[0];
-  else p = (await q('INSERT INTO pf_parceladas (descricao, valor_total, parcelas, primeiro_mes, data_compra) VALUES ($1,$2,$3,$4,$5) RETURNING *', [descricao, total, parcelas, primeiro, dataCompra]))[0];
+  if (id) p = (await q('UPDATE pf_parceladas SET descricao=$2, valor_total=$3, parcelas=$4, primeiro_mes=$5, data_compra=$6, tipo=$7, dia_venc=$8 WHERE id=$1 RETURNING *', [id, descricao, total, parcelas, primeiro, dataCompra, tipo, diaVenc]))[0];
+  else p = (await q('INSERT INTO pf_parceladas (descricao, valor_total, parcelas, primeiro_mes, data_compra, tipo, dia_venc) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *', [descricao, total, parcelas, primeiro, dataCompra, tipo, diaVenc]))[0];
   if (!p) return { erro: 'Compra não encontrada.' };
   await lancarParcelas(p);
   revalidatePath('/pessoal');
