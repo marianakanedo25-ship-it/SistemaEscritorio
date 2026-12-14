@@ -1,12 +1,13 @@
 import Link from 'next/link';
-import { q } from '@/lib/db';
+import { q, getConfig } from '@/lib/db';
 import { exigir } from '@/lib/auth';
 import { brl, data } from '@/lib/format';
-import { calcLeitura, nomeUnidade, situacaoContrato, GRUPOS_KITNET } from '@/lib/kitnets';
+import { calcLeitura, nomeUnidade, situacaoContrato, GRUPOS_KITNET, GRUPO_BASE } from '@/lib/kitnets';
+import { locadorPadrao } from '@/lib/contrato-kitnet';
 import Modal from '@/components/Modal';
 import ActionButton from '@/components/ActionButton';
 import { UnidadeCampos } from '@/components/KitCampos';
-import { importarKitnets, salvarUnidade, salvarLeitura, alternarPagoLeitura, excluirLeitura, salvarLeiturasLote } from './actions';
+import { importarKitnets, salvarUnidade, salvarLeitura, alternarPagoLeitura, excluirLeitura, salvarLeiturasLote, salvarEnderecoGrupo } from './actions';
 import EnergiaTabela from './EnergiaTabela';
 
 export const metadata = { title: 'Kitnets' };
@@ -42,6 +43,21 @@ export default async function KitnetsPage({ searchParams }) {
   const grupos = [...new Set([...GRUPOS_KITNET, ...todas.map((u) => u.grupo)])].sort((a, b) => (a === 'Centro' ? -1 : b === 'Centro' ? 1 : a.localeCompare(b, 'pt-BR')));
   const grupo = grupos.includes(sp?.g) ? sp.g : grupos[0];
   const unidades = todas.filter((u) => u.grupo === grupo);
+  // Endereço do bairro (editável na aba) e o endereço que vai no contrato
+  const [enderecos, locadores] = await Promise.all([getConfig('kit_enderecos', {}), getConfig('kit_locadores', {})]);
+  const enderecoGrupo = (enderecos || {})[grupo] || unidades.find((u) => u.endereco)?.endereco || '';
+  const loc = (locadores || {})[grupo] || (locadores || {})[GRUPO_BASE[grupo]] || {};
+  const enderecoContrato = loc.imovel || locadorPadrao(grupo).imovel || '';
+  const salvarEndereco = salvarEnderecoGrupo.bind(null, grupo);
+  const editarEndereco = (
+    <Modal titulo={`Endereço · ${grupo}`} botao={enderecoGrupo ? 'Editar endereço' : '+ Endereço'} classe="btn sm" action={salvarEndereco}>
+      <div className="form">
+        <label className="fld full"><span>Endereço (aparece na aba e nas kitnets)</span><input name="endereco" required defaultValue={enderecoGrupo} placeholder="Ex.: Rua Santo Antônio, Qd. 10 Lt. 05 — N. Sra. de Fátima, Silvânia/GO" /></label>
+        <label className="fld full"><span>Como sai no contrato ({'{kitnet}'} = número da kitnet)</span><textarea name="endereco_contrato" rows={2} defaultValue={enderecoContrato} /></label>
+        {unidades.length > 0 && <label className="small full" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" name="aplicar" defaultChecked /> Atualizar também o endereço das {unidades.length} kitnet{unidades.length > 1 ? 's' : ''} deste bairro</label>}
+      </div>
+    </Modal>
+  );
   const gq = '&g=' + encodeURIComponent(grupo);
   const historicoDe = {};
   for (const l of recentes) (historicoDe[l.unidade_id] ||= []).push(l);
@@ -56,7 +72,7 @@ export default async function KitnetsPage({ searchParams }) {
     <>
       <div className="page-head">
         <div><h1>Kitnets</h1><p className="sub">Contratos, aluguéis e energia. Separado do financeiro do escritório.</p></div>
-        <Modal titulo="Nova kitnet" botao="+ Nova kitnet" classe="btn primary" action={salvarUnidade} enviar="Cadastrar"><UnidadeCampos grupos={grupos} u={{ grupo, numero: unidades.length + 1 }} /></Modal>
+        <Modal titulo="Nova kitnet" botao="+ Nova kitnet" classe="btn primary" action={salvarUnidade} enviar="Cadastrar"><UnidadeCampos grupos={grupos} u={{ grupo, numero: unidades.length + 1, endereco: enderecoGrupo }} /></Modal>
       </div>
 
       <nav className="tabs">
@@ -68,7 +84,7 @@ export default async function KitnetsPage({ searchParams }) {
       </nav>
 
       <div className="stats">
-        <div className="card stat"><span className="lbl">Unidades</span><span className="val">{unidades.length}</span><span className="hint">{unidades[0]?.endereco || grupo}</span></div>
+        <div className="card stat"><span className="lbl">Unidades</span><span className="val">{unidades.length}</span><span className="hint">{enderecoGrupo || grupo}</span></div>
         <div className="card stat"><span className="lbl">Aluguéis por mês</span><span className="val">{brl(totalAluguel)}</span><span className="hint">Soma dos contratos</span></div>
         <div className="card stat"><span className="lbl">Energia em aberto</span><span className="val wrn">{brl(energiaAberto)}</span><span className="hint">Últimas leituras não pagas{ultimaData ? ` · última em ${data(ultimaData)}` : ''}</span></div>
         <div className="card stat"><span className="lbl">Contratos</span><span className={'val ' + (alerta.length ? 'neg' : '')}>{alerta.length ? alerta.length + ' atenção' : 'Em dia'}</span><span className="hint">{alerta.length ? alerta.map((u) => nomeUnidade(u)).join(', ') : 'Nenhum vencido ou vencendo em 60 dias'}</span></div>
@@ -77,13 +93,20 @@ export default async function KitnetsPage({ searchParams }) {
       {!unidades.length ? (
         <div className="empty" style={{ textAlign: 'left' }}>
           <strong>Nenhuma kitnet em {grupo} ainda</strong>
+          <p className="small" style={{ margin: '6px 0 0', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span>Endereço: {enderecoGrupo || 'ainda não informado'}</span>{editarEndereco}
+          </p>
           <p style={{ margin: '6px 0 14px' }}>Cadastre as unidades deste bairro: número, endereço, inquilino, aluguel e contrato. Depois aparecem aqui o controle de energia, o contrato e a vistoria, como nos outros bairros.</p>
-          <Modal titulo={`Nova kitnet · ${grupo}`} botao="+ Cadastrar kitnet" classe="btn primary" action={salvarUnidade} enviar="Cadastrar"><UnidadeCampos grupos={grupos} u={{ grupo, numero: 1 }} /></Modal>
+          <Modal titulo={`Nova kitnet · ${grupo}`} botao="+ Cadastrar kitnet" classe="btn primary" action={salvarUnidade} enviar="Cadastrar"><UnidadeCampos grupos={grupos} u={{ grupo, numero: 1, endereco: enderecoGrupo }} /></Modal>
         </div>
       ) : (
         <>
       <div style={{ margin: '8px 0 12px' }}>
-        <h2>Unidades e contratos · {grupo}</h2>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <h2>Unidades e contratos · {grupo}</h2>
+          {editarEndereco}
+        </div>
+        {enderecoGrupo && <p className="small" style={{ margin: '2px 0 0' }}>{enderecoGrupo}</p>}
         <p className="sub" style={{ marginTop: 2 }}>Em “Contrato” e “Vistoria”, os modelos já estão prontos: preencha os dados e gere o PDF.</p>
       </div>
       <div className="card table-wrap" style={{ marginBottom: 28 }}>

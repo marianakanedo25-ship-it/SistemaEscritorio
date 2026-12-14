@@ -152,3 +152,29 @@ export async function salvarVistoriaKitnet(id, v) {
   await q('UPDATE kit_unidades SET vistoria = $2::jsonb WHERE id = $1', [u.id, JSON.stringify(limpo)]);
   return { ok: true };
 }
+
+/**
+ * Endereço do bairro: o que aparece na aba, o padrão das kitnets novas e o endereço usado no contrato.
+ * Também pode atualizar o endereço das kitnets já cadastradas no bairro.
+ */
+export async function salvarEnderecoGrupo(grupo, fd) {
+  await exigir('kitnets');
+  const g = String(grupo || '').trim();
+  const endereco = String(fd.get('endereco') || '').trim();
+  const contrato = String(fd.get('endereco_contrato') || '').trim();
+  if (!g || !endereco) return { erro: 'Informe o endereço.' };
+  const enderecos = (await getConfig('kit_enderecos', {})) || {};
+  enderecos[g] = endereco;
+  await setConfig('kit_enderecos', enderecos);
+  if (contrato) {
+    const { locadorPadrao } = await import('@/lib/contrato-kitnet');
+    const { GRUPO_BASE } = await import('@/lib/kitnets');
+    const todos = (await getConfig('kit_locadores', {})) || {};
+    const atual = todos[g] || todos[GRUPO_BASE[g]] || {};
+    todos[g] = { ...locadorPadrao(g), ...Object.fromEntries(Object.entries(atual).filter(([, v]) => v)), imovel: contrato.includes('{kitnet}') ? contrato : `${contrato}, Kitnet n°{kitnet}` };
+    await setConfig('kit_locadores', todos);
+  }
+  if (fd.get('aplicar')) await q('UPDATE kit_unidades SET endereco = $2 WHERE grupo = $1', [g, endereco]);
+  revalidatePath('/kitnets');
+  return { ok: true };
+}
