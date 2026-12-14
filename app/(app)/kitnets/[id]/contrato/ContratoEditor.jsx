@@ -37,7 +37,7 @@ export default function ContratoEditor({ id, grupo, inicial, temDadosLocador, sa
     start(async () => {
       if (sujo && !(await gravar())) return;
       const antes = document.title;
-      document.title = `Contrato Kitnet ${String(d.kitnet).padStart(2, '0')} ${grupo} - ${T.nome || 'locatário'}`.replace(/[\\/:*?"<>|]/g, '');
+      document.title = `Contrato Kitnet ${String(d.kitnet).padStart(2, '0')}${d.complemento ? ' ' + d.complemento : ''} ${grupo} - ${T.nome || 'locatário'}`.replace(/[\\/:*?"<>|]/g, '');
       window.print();
       setTimeout(() => { document.title = antes; }, 500);
     });
@@ -67,7 +67,7 @@ export default function ContratoEditor({ id, grupo, inicial, temDadosLocador, sa
       <div className="prop-edit no-print">
         <div className="card pad stack" style={{ gap: 16 }}>
           <div className="card-head" style={{ marginBottom: 0 }}>
-            <h2>Contrato · Kitnet {String(d.kitnet).padStart(2, '0')} · {grupo}</h2>
+            <h2>Contrato · Kitnet {String(d.kitnet).padStart(2, '0')}{d.complemento ? ' ' + d.complemento : ''} · {grupo}</h2>
             <span className="small" role="status">{msg || (sujo ? 'Alterações não salvas' : 'Salvo')}</span>
           </div>
           <div className="actions">
@@ -106,6 +106,7 @@ export default function ContratoEditor({ id, grupo, inicial, temDadosLocador, sa
               {campo('Dia do vencimento', d.vencimentoDia, (v) => set({ vencimentoDia: v }), { type: 'number', min: '1', max: '31' })}
               {campo('Energia inclusa (kWh)', d.franquia, (v) => set({ franquia: v }), { type: 'number', min: '0' })}
               {campo('Nº da kitnet', d.kitnet, (v) => set({ kitnet: v }), { type: 'number', min: '1' })}
+              {campo('Complemento (ex.: Fundo)', d.complemento, (v) => set({ complemento: v }))}
             </div>
             <div className="form" style={{ marginTop: 10 }}>
               <label className="fld"><span>1º pagamento {d.primeiroPagamento ? <button type="button" className="pf-link small" onClick={() => set({ primeiroPagamento: '' })}>(usar automático)</button> : <span className="small">(automático: início)</span>}</span>

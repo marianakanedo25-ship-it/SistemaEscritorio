@@ -40,13 +40,13 @@ export async function salvarUnidade(fd) {
   if (!grupo) return { erro: 'Informe o endereço/grupo da kitnet.' };
   const vals = [grupo, Number(fd.get('numero')) || 1, txt(fd, 'endereco'), txt(fd, 'locador'), txt(fd, 'inquilino'), txt(fd, 'telefone'),
     num(fd, 'aluguel') || 0, Number(fd.get('vencimento_dia')) || null, txt(fd, 'inicio'), txt(fd, 'fim'),
-    num(fd, 'franquia_kwh') ?? 150, num(fd, 'valor_kwh') ?? 0.966, txt(fd, 'uc_agua'), txt(fd, 'pasta_drive'), txt(fd, 'obs')];
+    num(fd, 'franquia_kwh') ?? 150, num(fd, 'valor_kwh') ?? 0.966, txt(fd, 'uc_agua'), txt(fd, 'pasta_drive'), txt(fd, 'obs'), txt(fd, 'complemento')];
   if (id) {
     await q(`UPDATE kit_unidades SET grupo=$2, numero=$3, endereco=$4, locador=$5, inquilino=$6, telefone=$7, aluguel=$8, vencimento_dia=$9,
-      inicio=$10, fim=$11, franquia_kwh=$12, valor_kwh=$13, uc_agua=$14, pasta_drive=$15, obs=$16 WHERE id=$1`, [id, ...vals]);
+      inicio=$10, fim=$11, franquia_kwh=$12, valor_kwh=$13, uc_agua=$14, pasta_drive=$15, obs=$16, complemento=$17 WHERE id=$1`, [id, ...vals]);
   } else {
-    await q(`INSERT INTO kit_unidades (grupo, numero, endereco, locador, inquilino, telefone, aluguel, vencimento_dia, inicio, fim, franquia_kwh, valor_kwh, uc_agua, pasta_drive, obs)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, vals);
+    await q(`INSERT INTO kit_unidades (grupo, numero, endereco, locador, inquilino, telefone, aluguel, vencimento_dia, inicio, fim, franquia_kwh, valor_kwh, uc_agua, pasta_drive, obs, complemento)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, vals);
   }
   refresh(id);
 }
@@ -120,9 +120,9 @@ export async function salvarContratoKitnet(id, d) {
     fiador: d?.fiador || {}, dataAssinatura: s(d?.dataAssinatura), cidade: s(d?.cidade),
     primeiroPagamento: s(d?.primeiroPagamento), ultimoPagamento: s(d?.ultimoPagamento) };
   await q(`UPDATE kit_unidades SET inquilino=$2, qualificacao=$3, rg=$4, cpf=$5, aluguel=COALESCE($6, aluguel), vencimento_dia=$7,
-    inicio=$8, fim=$9, uc_agua=$10, franquia_kwh=COALESCE($11, franquia_kwh), numero=COALESCE($12, numero), contrato=$13::jsonb WHERE id=$1`,
+    inicio=$8, fim=$9, uc_agua=$10, franquia_kwh=COALESCE($11, franquia_kwh), numero=COALESCE($12, numero), contrato=$13::jsonb, complemento=$14 WHERE id=$1`,
     [u.id, s(T.nome), s(T.qualificacao), s(T.rg), s(T.cpf), n(d?.aluguel), Number(d?.vencimentoDia) || null,
-      s(d?.inicio), s(d?.fim), s(d?.ucAgua), n(d?.franquia), Number(d?.kitnet) || null, JSON.stringify(extras)]);
+      s(d?.inicio), s(d?.fim), s(d?.ucAgua), n(d?.franquia), Number(d?.kitnet) || null, JSON.stringify(extras), s(d?.complemento)]);
   if (d?.locador) {
     const L = d.locador;
     const todos = (await getConfig('kit_locadores', {})) || {};

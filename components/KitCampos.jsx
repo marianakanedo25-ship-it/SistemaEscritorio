@@ -12,6 +12,7 @@ export function UnidadeCampos({ u = {}, grupos = [] }) {
         <datalist id="kit-grupos">{grupos.map((g) => <option key={g} value={g} />)}</datalist>
       </label>
       <label className="fld"><span>Número da kitnet</span><input name="numero" type="number" min="1" defaultValue={u.numero ?? 1} /></label>
+      <label className="fld"><span>Complemento (opcional)</span><input name="complemento" defaultValue={u.complemento || ''} placeholder="Ex.: Fundo, Frente, A" /></label>
       <label className="fld full"><span>Endereço</span><input name="endereco" defaultValue={u.endereco || ''} /></label>
       <label className="fld"><span>Inquilino</span><input name="inquilino" defaultValue={u.inquilino || ''} /></label>
       <label className="fld"><span>Telefone</span><input name="telefone" type="tel" defaultValue={u.telefone || ''} /></label>

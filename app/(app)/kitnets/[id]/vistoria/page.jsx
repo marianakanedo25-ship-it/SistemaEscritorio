@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { one, getConfig } from '@/lib/db';
 import { exigir } from '@/lib/auth';
 import { hoje } from '@/lib/format';
-import { nomeUnidade, GRUPO_BASE } from '@/lib/kitnets';
+import { nomeUnidade, GRUPO_BASE, rotuloKitnet } from '@/lib/kitnets';
 import { locadorPadrao } from '@/lib/contrato-kitnet';
 import { vistoriaPadrao } from '@/lib/vistoria-kitnet';
 import { vistoriaDoDrive } from '@/lib/vistoria-dados';
@@ -37,7 +37,7 @@ export default async function VistoriaPage({ params }) {
       <VistoriaEditor
         id={u.id}
         grupo={u.grupo}
-        kitnet={u.numero}
+        kitnet={rotuloKitnet(u.numero, u.complemento)}
         partes={{ locador: L.nome || '', locadorCpf: L.cpf || '', locatario: u.inquilino || '', locatarioCpf: u.cpf || '' }}
         inicial={inicial}
         padraoAmbientes={doDrive.ambientes || base.ambientes}

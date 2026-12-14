@@ -24,6 +24,7 @@ export default async function ContratoKitnetPage({ params }) {
 
   const inicial = {
     kitnet: u.numero,
+    complemento: u.complemento || '',
     locatario: { nome: u.inquilino || '', qualificacao: u.qualificacao || '', rg: u.rg || '', cpf: u.cpf || '', residencia: x.residencia || 'Silvânia Go, CEP 75180-000' },
     inicio: u.inicio || '', fim: u.fim || '', aluguel: u.aluguel ?? '', vencimentoDia: u.vencimento_dia ?? '', franquia: u.franquia_kwh ?? 150,
     ucAgua: u.uc_agua || '', composicao: x.composicao || '', antecipado: x.antecipado || '',
