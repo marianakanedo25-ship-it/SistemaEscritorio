@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { q } from '@/lib/db';
 import { exigir } from '@/lib/auth';
 import { brl, data } from '@/lib/format';
-import { calcLeitura, nomeUnidade, situacaoContrato } from '@/lib/kitnets';
+import { calcLeitura, nomeUnidade, situacaoContrato, GRUPOS_KITNET } from '@/lib/kitnets';
 import Modal from '@/components/Modal';
 import ActionButton from '@/components/ActionButton';
 import { UnidadeCampos } from '@/components/KitCampos';
@@ -38,7 +38,8 @@ export default async function KitnetsPage({ searchParams }) {
   }
 
   // Uma aba por bairro: Centro primeiro, depois os demais em ordem alfabética.
-  const grupos = [...new Set(todas.map((u) => u.grupo))].sort((a, b) => (a === 'Centro' ? -1 : b === 'Centro' ? 1 : a.localeCompare(b, 'pt-BR')));
+  // Os bairros fixos aparecem mesmo sem kitnet cadastrada (ex.: Nossa Senhora de Fátima 2, ainda em obra)
+  const grupos = [...new Set([...GRUPOS_KITNET, ...todas.map((u) => u.grupo)])].sort((a, b) => (a === 'Centro' ? -1 : b === 'Centro' ? 1 : a.localeCompare(b, 'pt-BR')));
   const grupo = grupos.includes(sp?.g) ? sp.g : grupos[0];
   const unidades = todas.filter((u) => u.grupo === grupo);
   const gq = '&g=' + encodeURIComponent(grupo);
@@ -73,6 +74,14 @@ export default async function KitnetsPage({ searchParams }) {
         <div className="card stat"><span className="lbl">Contratos</span><span className={'val ' + (alerta.length ? 'neg' : '')}>{alerta.length ? alerta.length + ' atenção' : 'Em dia'}</span><span className="hint">{alerta.length ? alerta.map((u) => nomeUnidade(u)).join(', ') : 'Nenhum vencido ou vencendo em 60 dias'}</span></div>
       </div>
 
+      {!unidades.length ? (
+        <div className="empty" style={{ textAlign: 'left' }}>
+          <strong>Nenhuma kitnet em {grupo} ainda</strong>
+          <p style={{ margin: '6px 0 14px' }}>Cadastre as unidades deste bairro: número, endereço, inquilino, aluguel e contrato. Depois aparecem aqui o controle de energia, o contrato e a vistoria, como nos outros bairros.</p>
+          <Modal titulo={`Nova kitnet · ${grupo}`} botao="+ Cadastrar kitnet" classe="btn primary" action={salvarUnidade} enviar="Cadastrar"><UnidadeCampos grupos={grupos} u={{ grupo, numero: 1 }} /></Modal>
+        </div>
+      ) : (
+        <>
       <div style={{ margin: '8px 0 12px' }}>
         <h2>Unidades e contratos · {grupo}</h2>
         <p className="sub" style={{ marginTop: 2 }}>Em “Contrato” e “Vistoria”, os modelos já estão prontos: preencha os dados e gere o PDF.</p>
@@ -111,6 +120,8 @@ export default async function KitnetsPage({ searchParams }) {
         excluirLeitura={excluirLeitura}
         alternarPago={alternarPagoLeitura}
       />
+        </>
+      )}
     </>
   );
 }

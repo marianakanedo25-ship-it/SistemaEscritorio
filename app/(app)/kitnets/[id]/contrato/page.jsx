@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { one, getConfig } from '@/lib/db';
 import { exigir } from '@/lib/auth';
 import { hoje } from '@/lib/format';
-import { nomeUnidade } from '@/lib/kitnets';
+import { nomeUnidade, GRUPO_BASE } from '@/lib/kitnets';
 import { locadorPadrao } from '@/lib/contrato-kitnet';
 import ContratoEditor from './ContratoEditor';
 import { salvarContratoKitnet } from '../../actions';
@@ -17,7 +17,7 @@ export default async function ContratoKitnetPage({ params }) {
   if (!u) notFound();
   const locadores = (await getConfig('kit_locadores', {})) || {};
   const padrao = locadorPadrao(u.grupo);
-  const salvo = locadores[u.grupo] || {};
+  const salvo = locadores[u.grupo] || locadores[GRUPO_BASE[u.grupo]] || {};
   // Campos vazios no que foi salvo voltam para o padrão do bairro (só os que não são dados pessoais)
   const locador = { ...padrao, ...Object.fromEntries(Object.entries(salvo).filter(([, v]) => v)) };
   const x = u.contrato || {};
